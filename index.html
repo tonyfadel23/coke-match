@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Coke Match 2026</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
+        body { font-family: 'Inter', sans-serif; background: #0b0b0b; margin: 0; padding: 0; color: white; overflow-x: hidden; }
+        .banner-frame { height: 65vh; min-height: 520px; position: relative; overflow: hidden; background: #000; }
+        .hero-bg { width: 100%; height: 100%; object-fit: cover; filter: brightness(0.3) contrast(1.2) saturate(0.6); position: absolute; top: 0; left: 0; z-index: 0; }
+        
+        /* Cans at z-index 20 */
+        .can-container { position: relative; z-index: 20; cursor: pointer; transition: transform 0.3s; display: flex; flex-direction: column; align-items: center; width: 216px; height: 408px; justify-content: flex-end; }
+        .can-container:active { transform: scale(0.92); }
+        .can-asset { height: 360px; width: 100%; object-fit: contain; filter: drop-shadow(0 15px 35px rgba(0,0,0,0.6)); background: transparent; transition: all 0.5s ease; }
+        
+        /* Floating animation only for the winner */
+        .coke-victory { animation: victory-float 3s infinite ease-in-out; }
+        @keyframes victory-float { 
+            0%, 100% { transform: translateY(0); filter: drop-shadow(0 10px 20px rgba(255,255,255,0.05)); } 
+            50% { transform: translateY(-25px); filter: drop-shadow(0 0 60px rgba(255,215,0,0.4)) brightness(1.15); } 
+        }
+
+        .score-pill { background: rgba(0,0,0,0.85); backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,0.1); transition: all 0.3s ease; }
+        #loading-overlay { display: none; background: rgba(0,0,0,0.98); z-index: 500; position: fixed; inset: 0; flex-direction: column; align-items: center; justify-content: center; color: white; }
+        
+        /* Roster Grid Item Adjustments */
+        .team-item { transition: all 0.2s ease; cursor: pointer; background-color: #1a1a1a; border: 1px solid rgba(255,255,255,0.05); border-radius: 16px; padding: 12px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+        .team-item.selected { background-color: #F40009; color: white; transform: scale(1.02); border-color: rgba(255,255,255,0.3); }
+        .team-item span.team-name { color: rgba(255,255,255,0.6); font-size: 9px; font-weight: 800; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; width: 100%; }
+        .team-item.selected span.team-name { color: white; }
+        .empty-slot { width: 120px; height: 220px; border: 2px dashed rgba(255,255,255,0.1); border-radius: 20px; display: flex; align-items: center; justify-content: center; margin: 10px; }
+        
+        /* Optimized Bottom Sheet for Mobile */
+        #bottom-sheet { transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1); z-index: 100; max-height: 90vh; }
+        .sheet-overlay { transition: opacity 0.4s ease; background: rgba(0,0,0,0.8); backdrop-filter: blur(4px); }
+        .sheet-content { overflow-y: auto; flex-grow: 1; -webkit-overflow-scrolling: touch; }
+        .sheet-content::-webkit-scrollbar { display: none; }
+
+        .tap-feedback { position: absolute; pointer-events: none; color: white; font-weight: 900; font-style: italic; z-index: 100; text-shadow: 0 4px 15px rgba(0,0,0,0.8); animation: riseFade 0.8s ease-out forwards; }
+        .global-tap { color: #F40009; text-shadow: 0 0 10px rgba(255,255,255,0.8); }
+        @keyframes riseFade { 0%{transform: translateY(0) scale(0.5); opacity: 1;} 100%{transform: translateY(-140px) scale(2.5); opacity: 0;} }
+
+        .number-update { animation: numberPop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); display: inline-block; }
+        @keyframes numberPop {
+            0% { transform: scale(1); filter: brightness(1); }
+            50% { transform: scale(1.2); filter: brightness(1.8) drop-shadow(0 0 10px rgba(255,255,255,0.5)); }
+            100% { transform: scale(1); filter: brightness(1); }
+        }
+    </style>
+</head>
+<body class="bg-black">
+
+<div id="loading-overlay" class="flex p-6 text-center">
+    <div class="w-16 h-16 border-4 border-red-600 border-t-transparent rounded-full animate-spin mb-6"></div>
+    <p class="font-black italic uppercase text-xl tracking-[0.2em]">Assembling Your Match</p>
+    <p class="text-[10px] text-white/40 mt-2 uppercase tracking-widest">Pre-cooling national assets...</p>
+</div>
+
+<div class="banner-frame">
+    <img src="https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&w=1200&get=80" alt="Stadium" class="hero-bg">
+    <div class="absolute inset-0 bg-gradient-to-t from-black via-transparent to-black/95 z-10 pointer-events-none"></div>
+
+    <div class="absolute top-0 w-full p-6 z-30 flex justify-center items-center">
+        <img src="https://upload.wikimedia.org/wikipedia/commons/c/ce/Coca-Cola_logo.svg" class="h-8" alt="Coke Logo">
+    </div>
+
+    <div class="absolute top-16 w-full text-center z-30 pointer-events-none px-6">
+        <h1 class="text-white text-4xl md:text-5xl font-black italic uppercase leading-[0.85] tracking-tighter drop-shadow-2xl">
+            EVERY CAN IS <br><span class="text-red-600 text-6xl">A GOAL.</span>
+        </h1>
+        <p class="text-[10px] text-white/70 font-bold uppercase tracking-[0.3em] mt-8">Tap your nation to add to cart</p>
+    </div>
+
+    <div class="absolute inset-0 flex items-center justify-around px-2 pt-32 z-20">
+        <div id="slot-A" class="flex flex-col items-center min-h-[408px] min-w-[140px]"></div>
+        <div class="vs-badge w-14 h-14 rounded-full flex items-center justify-center text-[12px] text-white font-black italic border border-white/20 bg-white/5 backdrop-blur-md">VS</div>
+        <div id="slot-B" class="flex flex-col items-center min-h-[408px] min-w-[140px]"></div>
+    </div>
+
+    <div id="scoreboard" class="absolute bottom-16 w-full flex justify-around px-8 z-30 hidden">
+        <div class="score-pill px-6 py-2 rounded-2xl flex flex-col items-center min-w-[130px]">
+            <span id="score-A" class="text-white text-2xl font-black tabular-nums">0</span>
+            <span id="pill-A-label" class="text-yellow-400 text-[9px] font-black uppercase opacity-80 text-center truncate w-24">Team 1</span>
+        </div>
+        <div class="score-pill px-6 py-2 rounded-2xl flex flex-col items-center min-w-[130px]">
+            <span id="score-B" class="text-white text-2xl font-black tabular-nums">0</span>
+            <span id="pill-B-label" class="text-blue-500 text-[9px] font-black uppercase opacity-80 text-center truncate w-24">Team 2</span>
+        </div>
+    </div>
+
+    <div class="absolute bottom-0 w-full bg-black/95 border-t border-white/10 py-4 px-6 z-30 overflow-hidden">
+        <div class="flex items-center justify-between gap-3 max-w-5xl mx-auto">
+            <div class="flex items-center gap-3 overflow-hidden w-2/3">
+                <div class="w-2 h-2 rounded-full bg-red-600 animate-pulse shrink-0"></div>
+                <div id="ticker" class="text-[11px] font-bold text-white tracking-wide italic truncate">Waiting for kickoff...</div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <span id="global-counter" class="text-[12px] font-black text-white tabular-nums tracking-tighter">1,240,582</span>
+                <span class="text-[9px] font-black text-white/40 uppercase tracking-widest">Global</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="flex flex-col items-center justify-center py-12 px-6">
+    <button onclick="openSheet()" class="group relative bg-white text-black font-black italic uppercase px-10 py-5 rounded-2xl shadow-[0_0_40px_rgba(255,255,255,0.1)] active:scale-95 transition-all overflow-hidden">
+        <span class="relative z-10 tracking-[0.2em] text-sm">Start New Match</span>
+        <div class="absolute inset-0 bg-red-600 translate-y-full group-hover:translate-y-0 transition-transform duration-300"></div>
+    </button>
+    <p class="text-[10px] text-white/30 uppercase font-black tracking-[0.4em] mt-6">Coca-Cola 2026 Edition</p>
+</div>
+
+<div id="sheet-overlay" class="sheet-overlay fixed inset-0 z-[90] opacity-0 pointer-events-none" onclick="closeSheet()"></div>
+<div id="bottom-sheet" class="fixed bottom-0 left-0 w-full bg-[#111] rounded-t-[40px] border-t border-white/10 translate-y-full flex flex-col shadow-[0_-20px_50px_rgba(0,0,0,0.8)] overflow-hidden">
+    <!-- Header with Close Button -->
+    <div class="w-full flex justify-end px-6 pt-4 pb-2">
+        <button onclick="closeSheet()" class="p-2 text-white/20 hover:text-white transition-colors">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+            </svg>
+        </button>
+    </div>
+    
+    <div class="px-6 pb-4 flex justify-between items-center">
+        <div class="shrink-0">
+            <h3 class="font-black text-xl text-white uppercase italic tracking-tighter">CLASH</h3>
+            <p id="selection-status" class="text-[9px] font-bold text-red-600 uppercase tracking-widest">Select 2 Nations</p>
+        </div>
+        <button onclick="startBattle()" id="sheet-cta" class="opacity-0 pointer-events-none bg-red-600 text-white font-black italic uppercase px-5 py-2.5 rounded-xl text-[10px] tracking-widest shadow-xl transition-all">
+            GENERATE MATCH
+        </button>
+    </div>
+
+    <div class="sheet-content px-6 pb-12">
+        <div id="roster-grid" class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3"></div>
+    </div>
+</div>
+
+<div class="fixed bottom-24 right-6 z-50">
+    <button class="bg-red-600 text-white p-4 rounded-2xl shadow-2xl active:scale-90 transition-transform relative border-t border-white/20">
+        <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+        </svg>
+        <span id="cart-count" class="absolute -top-2 -right-2 bg-white text-red-600 text-[10px] font-black w-6 h-6 rounded-full flex items-center justify-center border-2 border-red-600 shadow-xl">0</span>
+    </button>
+</div>
+
+<script>
+    const worldCupTeams = [
+        { name: "United States", flag: "🇺🇸" }, { name: "Mexico", flag: "🇲🇽" }, { name: "Canada", flag: "🇨🇦" },
+        { name: "Japan", flag: "🇯🇵" }, { name: "Iran", flag: "🇮🇷" }, { name: "Uzbekistan", flag: "🇺🇿" }, 
+        { name: "South Korea", flag: "🇰🇷" }, { name: "Jordan", flag: "🇯🇴" }, { name: "Australia", flag: "🇦🇺" }, 
+        { name: "Qatar", flag: "🇶🇦" }, { name: "Saudi Arabia", flag: "🇸🇦" },
+        { name: "New Zealand", flag: "🇳🇿" },
+        { name: "Argentina", flag: "🇦🇷" }, { name: "Brazil", flag: "🇧🇷" }, { name: "Ecuador", flag: "🇪🇨" }, 
+        { name: "Uruguay", flag: "🇺🇾" }, { name: "Colombia", flag: "🇨🇴" }, { name: "Paraguay", flag: "🇵🇾" },
+        { name: "Morocco", flag: "🇲🇦" }, { name: "Tunisia", flag: "🇹🇳" }, { name: "Egypt", flag: "🇪🇬" }, 
+        { name: "Algeria", flag: "🇩🇿" }, { name: "Ghana", flag: "🇬🇭" }, { name: "Cape Verde", flag: "🇨🇻" }, 
+        { name: "South Africa", flag: "🇿🇦" }, { name: "Ivory Coast", flag: "🇨🇮" }, { name: "Senegal", flag: "🇸🇳" },
+        { name: "England", flag: "🏴󠁧󠁢󠁥󠁮󠁧󠁿" }, { name: "France", flag: "🇫🇷" }, { name: "Croatia", flag: "🇭🇷" }, 
+        { name: "Portugal", flag: "🇵🇹" }, { name: "Norway", flag: "🇳🇴" }, { name: "Germany", flag: "🇩🇪" }, 
+        { name: "Netherlands", flag: "🇳🇱" }, { name: "Belgium", flag: "🇧🇪" }, { name: "Austria", flag: "🇦🇹" }, 
+        { name: "Switzerland", flag: "🇨🇭" }, { name: "Spain", flag: "🇪🇸" }, { name: "Scotland", flag: "🏴󠁧󠁢󠁳󠁣󠁴󠁿" },
+        { name: "Panama", flag: "🇵🇦" }, { name: "Haiti", flag: "🇭🇹" }, { name: "Curacao", flag: "🇨🇼" }
+    ].sort((a, b) => a.name.localeCompare(b.name)); 
+
+    const buyerNames = ["Ahmed", "Sarah", "Mateo", "Yuki", "Chloe", "Marco", "Fatima", "Chen", "Sandro", "Elena", "Jackson", "Aisha", "Diego", "Klaus", "Noora", "Sofia", "Hassan", "Isabella"];
+    
+    // Updated cities to only include Egypt, Kuwait, Qatar, Bahrain, Iraq, Oman, Jordan, UAE
+    const globalCities = [
+        "Cairo", "Alexandria", "Giza", "Kuwait City", "Salmiya", "Doha", "Al Rayyan", 
+        "Manama", "Riffa", "Baghdad", "Basra", "Erbil", "Muscat", "Salalah", 
+        "Amman", "Aqaba", "Dubai", "Abu Dhabi", "Sharjah"
+    ];
+
+    const GLOBAL_FALLBACK_CAN = 'https://upload.wikimedia.org/wikipedia/commons/e/e8/Coca-Cola_Can.png';
+
+    let state = { 
+        selectedTeams: [], 
+        isGenerated: false, 
+        images: { A: null, B: null }, 
+        scores: { A: 0, B: 0 },
+        cart: 0,
+        globalSales: 1240582,
+        lastLead: 'draw'
+    };
+
+    function renderRoster() {
+        const grid = document.getElementById('roster-grid'); 
+        const status = document.getElementById('selection-status');
+        const sheetCta = document.getElementById('sheet-cta');
+        if (!grid) return;
+        grid.innerHTML = '';
+        
+        worldCupTeams.forEach(team => {
+            const isSelected = state.selectedTeams.find(t => t.name === team.name);
+            const div = document.createElement('div');
+            div.className = `team-item ${isSelected ? 'selected' : ''}`;
+            div.innerHTML = `<span class="text-2xl">${team.flag}</span><span class="team-name">${team.name}</span>`;
+            div.onclick = () => toggleTeam(team);
+            grid.appendChild(div);
+        });
+
+        const count = state.selectedTeams.length;
+        if (status) {
+            if(count === 0) status.innerText = "Select 2 Nations";
+            else if(count === 1) status.innerText = "Select 1 More";
+            else status.innerText = "Ready to Generate";
+        }
+
+        if (sheetCta) {
+            sheetCta.style.opacity = count === 2 ? "1" : "0";
+            sheetCta.style.pointerEvents = count === 2 ? "auto" : "none";
+        }
+    }
+
+    function toggleTeam(team) {
+        const index = state.selectedTeams.findIndex(t => t.name === team.name);
+        if (index > -1) {
+            state.selectedTeams.splice(index, 1);
+        } else {
+            if (state.selectedTeams.length >= 2) state.selectedTeams.shift();
+            state.selectedTeams.push(team);
+        }
+        renderRoster();
+    }
+
+    function openSheet() {
+        document.getElementById('bottom-sheet').style.transform = "translateY(0)";
+        document.getElementById('sheet-overlay').style.opacity = "1";
+        document.getElementById('sheet-overlay').style.pointerEvents = "auto";
+        renderRoster();
+    }
+
+    function closeSheet() {
+        document.getElementById('bottom-sheet').style.transform = "translateY(100%)";
+        document.getElementById('sheet-overlay').style.opacity = "0";
+        document.getElementById('sheet-overlay').style.pointerEvents = "none";
+    }
+
+    function getCanImagePath(teamName) {
+        return `cans/${teamName.replace(/\s+/g, '_')}.png`;
+    }
+
+    window.handleImageError = function(img) {
+        if (img.getAttribute('data-fallback-tried') === 'true') {
+            img.style.display = 'none';
+            return;
+        }
+        img.setAttribute('data-fallback-tried', 'true');
+        img.src = GLOBAL_FALLBACK_CAN;
+    };
+
+    window.triggerConfetti = function(colors = ['#F40009', '#FFFFFF'], customOrigin = { y: 0.6 }) {
+        if (typeof confetti !== 'function') return;
+        try {
+            confetti({
+                particleCount: 100,
+                spread: 70,
+                origin: customOrigin,
+                colors: colors,
+                zIndex: 15 
+            });
+        } catch (err) {
+            console.warn("Confetti Error:", err);
+        }
+    };
+
+    function getContainerOrigin(side) {
+        const slot = document.getElementById(`slot-${side}`);
+        const container = slot ? slot.querySelector('.can-container') : null;
+        if (container) {
+            const rect = container.getBoundingClientRect();
+            return {
+                x: (rect.left + rect.width / 2) / window.innerWidth,
+                y: (rect.top + rect.height / 2) / window.innerHeight
+            };
+        }
+        return { y: 0.6 };
+    }
+
+    window.spawnFeedback = function(x, y, isGlobal = false) {
+        const feedback = document.createElement('div');
+        feedback.className = `tap-feedback ${isGlobal ? 'global-tap' : ''}`;
+        feedback.innerText = '+1';
+        feedback.style.left = `${x}px`;
+        feedback.style.top = `${y}px`;
+        document.body.appendChild(feedback);
+        setTimeout(() => feedback.remove(), 800);
+    };
+
+    function animateValue(obj, start, end, duration = 400) {
+        if (!obj) return;
+        let startTimestamp = null;
+        const step = (timestamp) => {
+            if (!startTimestamp) startTimestamp = timestamp;
+            const progress = Math.min((timestamp - startTimestamp) / duration, 1);
+            obj.innerText = Math.floor(progress * (end - start) + start).toLocaleString();
+            if (progress < 1) {
+                window.requestAnimationFrame(step);
+            } else {
+                obj.innerText = end.toLocaleString();
+            }
+        };
+        obj.classList.remove('number-update');
+        void obj.offsetWidth;
+        obj.classList.add('number-update');
+        window.requestAnimationFrame(step);
+    }
+
+    function updateLeaderAnimation() {
+        if (!state.isGenerated) return;
+        const canA = document.getElementById('can-img-A');
+        const canB = document.getElementById('can-img-B');
+        if (!canA || !canB) return;
+        canA.classList.remove('coke-victory');
+        canB.classList.remove('coke-victory');
+        if (state.scores.A > state.scores.B) canA.classList.add('coke-victory');
+        else if (state.scores.B > state.scores.A) canB.classList.add('coke-victory');
+    }
+
+    window.addToCart = function(e, teamIndex) {
+        state.cart++;
+        const teamName = state.selectedTeams[teamIndex].name;
+        const oldScore = (teamIndex === 0) ? state.scores.A : state.scores.B;
+        if (teamIndex === 0) state.scores.A++; else state.scores.B++;
+        const targetEl = document.getElementById(teamIndex === 0 ? 'score-A' : 'score-B');
+        animateValue(targetEl, oldScore, teamIndex === 0 ? state.scores.A : state.scores.B);
+        document.getElementById('cart-count').innerText = state.cart;
+        spawnFeedback(e.clientX, e.clientY);
+        document.getElementById('ticker').innerText = `You just added the ${teamName} Edition!`;
+        const colors = teamIndex === 0 ? ['#FACC15', '#FFFFFF'] : ['#2563EB', '#FFFFFF'];
+        const origin = getContainerOrigin(teamIndex === 0 ? 'A' : 'B');
+        window.triggerConfetti(colors, origin);
+        updateScoreBoard();
+    }
+
+    function updateScoreBoard(isInstant = false) {
+        const scoreA = document.getElementById('score-A');
+        const scoreB = document.getElementById('score-B');
+        if (isInstant) {
+            if (scoreA) scoreA.innerText = state.scores.A.toLocaleString();
+            if (scoreB) scoreB.innerText = state.scores.B.toLocaleString();
+        }
+        updateLeaderAnimation();
+    }
+
+    function startSimulation() {
+        setInterval(() => {
+            const oldSales = state.globalSales;
+            state.globalSales += Math.floor(Math.random() * 5) + 1;
+            const counterEl = document.getElementById('global-counter');
+            animateValue(counterEl, oldSales, state.globalSales, 1000);
+
+            if (state.isGenerated && Math.random() > 0.4) {
+                const isSideA = Math.random() > 0.5;
+                const side = isSideA ? 'A' : 'B';
+                const team = isSideA ? state.selectedTeams[0].name : state.selectedTeams[1].name;
+                const slot = document.getElementById(`slot-${side}`);
+                const container = slot ? slot.querySelector('.can-container') : null;
+                
+                if (container && typeof container.getBoundingClientRect === 'function') {
+                    const increment = Math.floor(Math.random() * (200 - 20 + 1)) + 20;
+                    const oldMatchScore = isSideA ? state.scores.A : state.scores.B;
+                    if (isSideA) state.scores.A += increment; else state.scores.B += increment;
+                    const matchScoreEl = document.getElementById(isSideA ? 'score-A' : 'score-B');
+                    animateValue(matchScoreEl, oldMatchScore, isSideA ? state.scores.A : state.scores.B);
+                    updateLeaderAnimation();
+                    const rect = container.getBoundingClientRect();
+                    const randomX = rect.left + (Math.random() * rect.width);
+                    const randomY = rect.top + (Math.random() * rect.height);
+                    spawnFeedback(randomX, randomY, true);
+                    const name = buyerNames[Math.floor(Math.random() * buyerNames.length)];
+                    const city = globalCities[Math.floor(Math.random() * globalCities.length)];
+                    document.getElementById('ticker').innerText = `${name} in ${city} just grabbed ${team}!`;
+                }
+            }
+        }, 1800);
+    }
+
+    function preloadImages(urls) {
+        return Promise.all(urls.map(url => {
+            return new Promise((resolve) => {
+                const img = new Image();
+                img.onload = () => resolve(true);
+                img.onerror = () => resolve(false); 
+                img.src = url;
+            });
+        }));
+    }
+
+    async function startBattle(isInitialLoad = false) {
+        if (state.selectedTeams.length !== 2) return;
+        closeSheet();
+        toggleLoading(true);
+        
+        const pathA = getCanImagePath(state.selectedTeams[0].name);
+        const pathB = getCanImagePath(state.selectedTeams[1].name);
+
+        await preloadImages([pathA, pathB]);
+        
+        state.images.A = pathA;
+        state.images.B = pathB;
+        state.isGenerated = true;
+        const randA = Math.floor(Math.random() * 30001) + 50000;
+        const randB = Math.floor(Math.random() * 30001) + 50000;
+        state.scores = { A: randA, B: randB };
+        
+        updateUI();
+        toggleLoading(false);
+        if (!isInitialLoad) window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function updateUI() {
+        const slotA = document.getElementById('slot-A');
+        const slotB = document.getElementById('slot-B');
+        const scoreboard = document.getElementById('scoreboard');
+        const ticker = document.getElementById('ticker');
+
+        if (state.isGenerated) {
+            slotA.innerHTML = `
+                <div class="can-container" onclick="addToCart(event, 0)">
+                    <img id="can-img-A" src="${state.images.A}" class="can-asset" alt="${state.selectedTeams[0].name}" onerror="handleImageError(this)">
+                </div>`;
+            slotB.innerHTML = `
+                <div class="can-container" onclick="addToCart(event, 1)">
+                    <img id="can-img-B" src="${state.images.B}" class="can-asset" alt="${state.selectedTeams[1].name}" onerror="handleImageError(this)">
+                </div>`;
+            scoreboard.style.display = 'flex';
+            document.getElementById('pill-A-label').innerText = state.selectedTeams[0].name;
+            document.getElementById('pill-B-label').innerText = state.selectedTeams[1].name;
+            updateScoreBoard(true);
+            ticker.innerText = `The match is live! Tap to collect.`;
+        } else {
+            slotA.innerHTML = `<div class="empty-slot"><span class="text-white/10 font-black text-[10px]">TEAM 1</span></div>`;
+            slotB.innerHTML = `<div class="empty-slot"><span class="text-white/10 font-black text-[10px]">TEAM 2</span></div>`;
+            scoreboard.style.display = 'none'; 
+            ticker.innerText = "Ready to start a new match?";
+        }
+    }
+
+    function toggleLoading(show) { 
+        const loader = document.getElementById('loading-overlay');
+        if (loader) loader.style.display = show ? 'flex' : 'none'; 
+    }
+
+    window.onload = () => { 
+        startSimulation();
+        const r1 = Math.floor(Math.random() * worldCupTeams.length);
+        let r2 = Math.floor(Math.random() * worldCupTeams.length); 
+        while (r1 === r2) r2 = Math.floor(Math.random() * worldCupTeams.length);
+        state.selectedTeams = [worldCupTeams[r1], worldCupTeams[r2]]; 
+        startBattle(true); 
+    };
+</script>
+
+</body>
+</html>
